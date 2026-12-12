@@ -73,7 +73,7 @@ public class WebMCPStatusModel {
     @Self
     private SlingHttpServletRequest request;
     
-    @RequestAttribute(name = "webmcpEditMode", optional = true)
+    @RequestAttribute(name = "webmcpEditMode", injectionStrategy = InjectionStrategy.OPTIONAL)
     private boolean webmcpEditMode;
 
     private List<ComponentInfo> availableComponents;

@@ -3,7 +3,7 @@
      exportedItems, not the `items` collection used by the former template. -->
 <form data-sly-use.container="com.adobe.cq.wcm.core.components.models.form.Container"
       method="${container.method}"
-      action="${container.action}"
+      action="${properties.actionType ? container.action : resource.path}"
       enctype="${container.enctype}"
       id="${container.id}"
       name="${container.name}"

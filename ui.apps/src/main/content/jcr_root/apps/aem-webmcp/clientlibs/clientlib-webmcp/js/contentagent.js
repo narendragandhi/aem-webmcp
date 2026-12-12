@@ -5,6 +5,12 @@
 (function (document, window) {
     'use strict';
 
+    function throwIfAborted(signal) {
+        if (signal && signal.aborted) {
+            throw signal.reason || new DOMException('Operation canceled', 'AbortError');
+        }
+    }
+
     const ContentAgent = {
         pageContent: '',
         chunks: [],
@@ -12,16 +18,20 @@
         /**
          * 1. Ingest: Read the page content using WebMCP tools
          */
-        async indexPage() {
+        async indexPage(options = {}) {
+            const signal = options && options.signal;
+            throwIfAborted(signal);
             if (!window.AEMWebMCP) return;
 
             try {
                 const components = await window.AEMWebMCP.getComponents('content');
+                throwIfAborted(signal);
                 if (!Array.isArray(components) || components.length === 0) return;
 
                 let fullText = '';
 
                 for (const comp of components) {
+                    throwIfAborted(signal);
                     if (!comp.selector) continue;
                     try {
                         const info = await window.AEMWebMCP.getElementInfo({ selector: comp.selector });
@@ -31,6 +41,7 @@
                     } catch (e) { /* skip individual component */ }
                 }
 
+                throwIfAborted(signal);
                 const pageInfo = await window.AEMWebMCP.getPageInfo();
                 if (pageInfo && pageInfo.title) {
                     fullText = 'Page Title: ' + pageInfo.title + '\nURL: ' + (pageInfo.url || '') + '\n\n' + fullText;
@@ -40,6 +51,7 @@
                 this.chunks = this.createChunks(fullText);
                 console.log('[ContentAgent] Indexed page content length:', this.pageContent.length);
             } catch (e) {
+                if (e && e.name === 'AbortError') throw e;
                 console.warn('[ContentAgent] indexPage failed:', e.message);
             }
         },
@@ -55,8 +67,11 @@
         /**
          * 3. Retrieval & Generation: Find relevant chunks and use LLM to answer
          */
-        async ask(question) {
-            if (!this.pageContent) await this.indexPage();
+        async ask(question, options = {}) {
+            const signal = options && options.signal;
+            throwIfAborted(signal);
+            if (!this.pageContent) await this.indexPage({ signal });
+            throwIfAborted(signal);
             if (!this.pageContent) return 'I need to index the page first. Please try again.';
             
             const keywords = question.toLowerCase().replace(/[?.,]/g, '').split(' ')
@@ -75,7 +90,8 @@
             
             if (relevantContext && window.AEMLLMAgent) {
                 const systemPrompt = `You are a helpful assistant for this website. Answer the user's question based ONLY on the provided context. If the answer isn't in the context, say "I couldn't find that information on this page."\n\nContext:\n${relevantContext}`;
-                const answer = await window.AEMLLMAgent.generate(question, systemPrompt);
+                const answer = await window.AEMLLMAgent.generate(question, systemPrompt, { signal });
+                throwIfAborted(signal);
                 
                 if (answer) {
                     console.log('[ContentAgent] LLM Answer:', answer);

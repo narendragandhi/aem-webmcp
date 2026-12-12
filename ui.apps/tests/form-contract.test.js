@@ -35,7 +35,7 @@ test('execution signal and custom annotations survive the adapter', async () => 
     const { tool } = A.registerTool({ name: 'lookup', annotations: { readOnlyHint: true, untrustedContentHint: true, consequentialHint: false } }, execute);
     await tool.execute({}, { signal: controller.signal });
     expect(execute).toHaveBeenCalledWith({}, { signal: controller.signal });
-    expect(tool.annotations).toEqual({ readOnlyHint: true, untrustedContentHint: true, consequentialHint: false });
+    expect(tool.annotations).toEqual({ readOnlyHint: true, untrustedContentHint: true, consequentialHint: false, debugging: false });
 });
 
 test('schema conversion preserves validation constraints', () => {

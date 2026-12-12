@@ -45,7 +45,6 @@
                 <contact-form
                     jcr:primaryType="nt:unstructured"
                     sling:resourceType="aem-webmcp/components/form/container"
-                    action="/bin/query"
                     method="post"
                     id="contact-form"
                     formTitle="Contact Form">
@@ -223,7 +222,6 @@
                 <login-form
                     jcr:primaryType="nt:unstructured"
                     sling:resourceType="aem-webmcp/components/form/container"
-                    action="/bin/query"
                     method="post"
                     id="login-form">
                     

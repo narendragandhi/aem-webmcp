@@ -77,4 +77,17 @@ class WebMCPJsonLdModelTest {
         assertNull(fixture.getJsonLdScript());
         assertFalse(fixture.isHasWebMCPComponents());
     }
+
+    @Test
+    void testJsonLdEscapesScriptBreakout(AemContext context) {
+        Page xssPage = context.create().page("/content/xss", "content-page", "Title </script><script>alert(1)</script>");
+        context.currentResource(xssPage.adaptTo(Resource.class));
+
+        fixture = context.request().adaptTo(WebMCPJsonLdModel.class);
+
+        String script = fixture.getJsonLdScript();
+        assertNotNull(script);
+        assertFalse(script.substring(0, script.length() - "</script>".length()).contains("</script>"));
+        assertTrue(script.contains("\\u003c/script\\u003e"));
+    }
 }

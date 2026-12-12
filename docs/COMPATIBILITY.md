@@ -13,17 +13,18 @@ Reviewed 2026-11-07 against the [Community Group draft](https://webmachinelearni
 | Consent | Application consent and confirmation; no obsolete `requestUserInteraction()` dependency. |
 | Forms | Native attributes expose declarative tools; `data-webmcp-*` are project metadata. |
 
-Annotations are hints, not authorization. Caller annotations, including `consequentialHint`, are preserved.
+Annotations are hints, not authorization. Caller annotations, including `consequentialHint` and the Chrome 156 `debugging` hint, are preserved; defaults are applied per tool (`readOnlyHint`, `untrustedContentHint`, `consequentialHint`), and `debugging` defaults to `false`.
 
 ## Evidence
 
 | Layer | Evidence | Limit |
 | --- | --- | --- |
-| Jest/jsdom | Contract and regression checks | Not native conformance |
+| Jest/jsdom | Contract and regression checks (121 tests) | Not native conformance |
 | Bundled Playwright Chromium | DOM/HTTP form journey | Native checks skip explicitly when unsupported |
+| Live AEM SDK author, localhost:4502, admin auth (2026-11-18) | Clientlib serves the current build (incl. `debugging` annotation); health/tools/search/chat/form/cart endpoints verified over HTTP: form validation 400 → valid receipt 200 (demo-labeled) → rate-limit 429; anonymous writes 401; chat ignores caller-supplied `sessionId`; OSGi components active | Endpoint-level author verification only; page HTML render blocked by a pre-existing broken JSP script engine (present since 09:04 that day, also affects /content/wknd), publish/Dispatcher not running |
+| Chrome 158.0.8127.37, macOS | 10/10 reference/native checks passed on 2026-11-27, including declarative and imperative discovery and execution. Chrome 158 needs `--enable-features=WebMCP` as well as `--enable-blink-features=WebMCP,WebMCPTesting`; without it `getTools()` omits declarative form tools and the native test times out | Not hosted-agent or complete draft certification |
 | Chrome 156.0.8078.81, macOS | 10/10 reference/native checks passed on 2026-11-07 with testing flags, including native discovery, execution and stale-revision rejection | Not hosted-agent or complete draft certification |
 | Chrome 152.0.7977.83, macOS (historical) | Native imperative/declarative discovery and execution passed on 2026-09-11 | Earlier string-input contract |
-| Live AEM + Dispatcher | Pending; no author on localhost:4502 during this implementation | No production deployment claim |
 | Hosted agent | Manual acceptance pending | Browser API tests do not certify named AI clients |
 
 Run `npm run test:reference --prefix playwright-tests` or `WEBMCP_BROWSER_CHANNEL=chrome npm run test:native --prefix playwright-tests`.
@@ -32,13 +33,14 @@ The native gate fails if required APIs are missing, never injects a mock/polyfil
 
 Use HTTPS or trustworthy localhost, origin isolation and the `tools` Permissions Policy. See [Chrome environment requirements](https://developer.chrome.com/docs/ai/webmcp/) and [deployment](DEPLOYMENT.md). JSON-LD and local registries do not prove native discovery. Historical July reports are superseded by this matrix.
 
-## Local verification — 2026-11-07
+## Local verification — 2026-11-18 (live author added)
 
-- `mvn -B -pl core test`: 80 tests passed, including chat identity isolation and a loopback HTTP persisted-query fixture.
-- `npm test --prefix ui.apps -- --runInBand`: 119 tests passed.
-- `npm run lint --prefix ui.apps` and `npm run docs --prefix ui.apps`: passed.
-- `WEBMCP_BROWSER_CHANNEL=chrome npm run test:native --prefix playwright-tests`: 10 passed on Chrome 156.0.8078.81, object-input invocation.
-- `npm run test:reference --prefix playwright-tests`: 8 passed, 2 explicitly skipped native-only tests on bundled Chromium.
-- `mvn -B package -DskipTests`: all ten reactor modules packaged. Tests were run separately above; this is not live AEM installation evidence.
+- `mvn -B -pl core test`: 80 tests passed on 2026-11-07 (previous run), including chat identity isolation and a loopback HTTP persisted-query fixture.
+- `npm test --prefix ui.apps -- --runInBand`: 121 tests passed (2026-11-18, after the `debugging` annotation work).
+- `npm run lint --prefix ui.apps`: passed.
+- Live author (2026-11-18): rebuilt `all` package installed; health, tools, search, chat, form and cart endpoints exercised over HTTP on the author (see evidence table). The cart servlet still uses a legacy session-token CSRF scheme (it responds correctly and fails closed without its token); Granite migration for the cart remains roadmap work.
+- Page HTML render and author/publish/Dispatcher behavior remain unverified: the author's JSP script engine is broken instance-wide since 2026-11-18 09:04 (affects all sites, including /content/wknd); a restart is required and publish is not running.
+- `WEBMCP_BROWSER_CHANNEL=chrome npm run test:native --prefix playwright-tests`: 10 passed on Chrome 156.0.8078.81 (2026-11-07), object-input invocation.
+- `npm run test:reference --prefix playwright-tests`: 8 passed, 2 explicitly skipped native-only tests on bundled Chromium (2026-11-07).
 
-Live AEM was unavailable at localhost:4502. Granite rejection, real persisted-query model/content, author/publish/Dispatcher behavior and hosted-agent acceptance remain pending. The simulation fixtures do not establish these claims.
+Previous run (2026-11-07): `mvn -B -pl core test` 80 tests passed; `npm test` 119 tests; `npm run docs` passed; `mvn -B package -DskipTests` packaged all ten reactor modules. Live AEM was unavailable at that time; Granite rejection, real persisted-query model/content, author/publish/Dispatcher behavior and hosted-agent acceptance remain tracked on the roadmap. The simulation fixtures do not establish these claims.

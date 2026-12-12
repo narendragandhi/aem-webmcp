@@ -2,9 +2,6 @@
   "webmcp.enabled": true,
   "webmcp.debug": false,
   "webmcp.consentRequired": true,
-  "webmcp.clientlibCategories": [
-    "aem-webmcp.webmcp"
-  ],
   "commerce.enabled": true,
   "commerce.mockData": true,
   "commerce.maxCartItems": 50,

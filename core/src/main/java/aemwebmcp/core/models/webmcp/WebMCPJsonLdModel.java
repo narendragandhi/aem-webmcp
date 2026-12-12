@@ -117,7 +117,7 @@ public class WebMCPJsonLdModel {
                 graph.put("@context", "https://schema.org");
                 graph.put("@graph", schemas);
                 
-                jsonLdData = MAPPER.writeValueAsString(graph);
+                jsonLdData = escapeJsonForHtmlScript(MAPPER.writeValueAsString(graph));
                 jsonLdScript = "<script type=\"application/ld+json\">" + jsonLdData + "</script>";
                 
                 hasWebMCPComponents = true;
@@ -190,6 +190,20 @@ public class WebMCPJsonLdModel {
             item.put("url", getBaseUrl() + p.getPath() + ".html");
             items.add(item);
         }
+    }
+
+    /**
+     * Escapes characters that could break out of an HTML {@code <script>} element
+     * while preserving valid JSON syntax.
+     */
+    private static String escapeJsonForHtmlScript(String json) {
+        if (json == null) {
+            return null;
+        }
+        return json.replace("<", "\\u003c")
+                .replace(">", "\\u003e")
+                .replace("&", "\\u0026")
+                .replace("</", "<\\/");
     }
 
     /**

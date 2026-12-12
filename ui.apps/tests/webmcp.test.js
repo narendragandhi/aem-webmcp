@@ -172,6 +172,15 @@ describe('toModelContextTool', () => {
         expect(Automator.toModelContextTool('getPageInfo', fakeAction).annotations.untrustedContentHint).toBe(false);
     });
 
+    test('defaults debugging annotation to false (Chrome 156)', () => {
+        expect(Automator.toModelContextTool('getPageInfo', fakeAction).annotations.debugging).toBe(false);
+    });
+
+    test('preserves caller-provided debugging annotation', () => {
+        const action = { ...fakeAction, annotations: { debugging: true } };
+        expect(Automator.toModelContextTool('getPageInfo', action).annotations.debugging).toBe(true);
+    });
+
     test('execute returns native structured results', async () => {
         const action = { ...fakeAction, execute: jest.fn().mockResolvedValue({ ok: true }) };
         Automator.consentGiven = true;

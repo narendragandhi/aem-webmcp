@@ -17,18 +17,18 @@
     var BRIDGE_VERSION = '1.0.0';
     var DEFAULT_TIMEOUT_MS = 10000;
     var FALLBACK_TOOLS = [
-        { name: 'getPageInfo', title: 'Get Page Info', description: 'Get current page information', readOnly: true },
-        { name: 'getComponents', title: 'Get Components', description: 'Get interactive components on the page', readOnly: true },
-        { name: 'findComponent', title: 'Find Component', description: 'Find a component by action type', readOnly: true },
-        { name: 'getFormFields', title: 'Get Form Fields', description: 'Get fields in a form', readOnly: true },
-        { name: 'getElementInfo', title: 'Get Element Info', description: 'Get information about an element', readOnly: true },
-        { name: 'getAccessibilityTree', title: 'Get Accessibility Tree', description: 'Get the page accessibility tree', readOnly: true },
-        { name: 'search', title: 'Search', description: 'Perform a site search', readOnly: true },
-        { name: 'fillForm', title: 'Fill Form', description: 'Fill a form field', readOnly: false },
-        { name: 'submitForm', title: 'Submit Form', description: 'Submit a form', readOnly: false },
-        { name: 'clickElement', title: 'Click Element', description: 'Click an element', readOnly: false },
-        { name: 'addToCart', title: 'Add to Cart', description: 'Add a product to the cart', readOnly: false },
-        { name: 'navigate', title: 'Navigate', description: 'Navigate to a URL', readOnly: false }
+        { name: 'getPageInfo', title: 'Get Page Info', description: 'Get current page information', readOnly: true, inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+        { name: 'getComponents', title: 'Get Components', description: 'Get interactive components on the page', readOnly: true, inputSchema: { type: 'object', properties: { category: { type: 'string', minLength: 1, maxLength: 64 } }, additionalProperties: false } },
+        { name: 'findComponent', title: 'Find Component', description: 'Find a component by action type', readOnly: true, inputSchema: { type: 'object', required: ['type'], properties: { type: { type: 'string', minLength: 1, maxLength: 64 }, index: { type: 'integer', minimum: 0, maximum: 500 } }, additionalProperties: false } },
+        { name: 'getFormFields', title: 'Get Form Fields', description: 'Get fields in a form', readOnly: true, inputSchema: { type: 'object', required: ['selector'], properties: { selector: { type: 'string', minLength: 1, maxLength: 256 } }, additionalProperties: false } },
+        { name: 'getElementInfo', title: 'Get Element Info', description: 'Get information about an element', readOnly: true, inputSchema: { type: 'object', required: ['selector'], properties: { selector: { type: 'string', minLength: 1, maxLength: 256 } }, additionalProperties: false } },
+        { name: 'getAccessibilityTree', title: 'Get Accessibility Tree', description: 'Get the page accessibility tree', readOnly: true, inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+        { name: 'search', title: 'Search', description: 'Perform a site search', readOnly: true, inputSchema: { type: 'object', required: ['query'], properties: { query: { type: 'string', minLength: 1, maxLength: 200 } }, additionalProperties: false } },
+        { name: 'fillForm', title: 'Fill Form', description: 'Fill a form field', readOnly: false, inputSchema: { type: 'object', required: ['selector', 'value'], properties: { selector: { type: 'string', minLength: 1, maxLength: 256 }, value: { type: 'string', maxLength: 5000 } }, additionalProperties: false } },
+        { name: 'submitForm', title: 'Submit Form', description: 'Submit a form', readOnly: false, inputSchema: { type: 'object', required: ['selector'], properties: { selector: { type: 'string', minLength: 1, maxLength: 256 } }, additionalProperties: false } },
+        { name: 'clickElement', title: 'Click Element', description: 'Click an element', readOnly: false, inputSchema: { type: 'object', required: ['selector'], properties: { selector: { type: 'string', minLength: 1, maxLength: 256 } }, additionalProperties: false } },
+        { name: 'addToCart', title: 'Add to Cart', description: 'Add a product to the cart', readOnly: false, inputSchema: { type: 'object', required: ['productSelector'], properties: { productSelector: { type: 'string', minLength: 1, maxLength: 256 }, quantity: { type: 'integer', minimum: 1, maximum: 99 } }, additionalProperties: false } },
+        { name: 'navigate', title: 'Navigate', description: 'Navigate to a URL', readOnly: false, inputSchema: { type: 'object', required: ['url'], properties: { url: { type: 'string', format: 'url', minLength: 1, maxLength: 2048 } }, additionalProperties: false } }
     ];
 
     function getAutomator() {
@@ -61,10 +61,18 @@
                 name: definition.name,
                 title: definition.title,
                 description: definition.description,
-                inputSchema: { type: 'object', properties: {} },
+                inputSchema: definition.inputSchema || { type: 'object', properties: {} },
                 annotations: { readOnlyHint: definition.readOnly }
             };
         });
+    }
+
+    function validateToolInput(automator, schema, params) {
+        if (!schema || typeof schema !== 'object') return { valid: true };
+        if (automator && typeof automator.validateInput === 'function') {
+            return automator.validateInput(params, schema);
+        }
+        return { valid: true };
     }
 
     function contentResult(value) {
@@ -118,7 +126,7 @@
             return tools.length ? tools : fallbackTools();
         },
 
-        callTool: async function (name, input) {
+        callTool: async function (name, input, options) {
             var automator = getAutomator();
             if (!automator || !automator._registeredTools) {
                 return errorResult('AEM WebMCP is not available on this page');
@@ -128,10 +136,19 @@
                 return errorResult('A tool name is required');
             }
 
+            var params = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+            if (input !== undefined && (input === null || typeof input !== 'object' || Array.isArray(input))) {
+                return errorResult('Tool input must be an object');
+            }
+
             var entry = automator._registeredTools.get(name);
             if (entry && entry.tool && typeof entry.tool.execute === 'function') {
+                var check = validateToolInput(automator, entry.tool.inputSchema, params);
+                if (!check.valid) {
+                    return errorResult(check.error || 'Invalid tool arguments');
+                }
                 try {
-                    var result = await entry.tool.execute(input && typeof input === 'object' ? input : {});
+                    var result = options ? await entry.tool.execute(params, options) : await entry.tool.execute(params);
                     return result && Array.isArray(result.content) ? result : contentResult(result);
                 } catch (error) {
                     return errorResult(String(error && error.message ? error.message : error));
@@ -145,8 +162,15 @@
                 return errorResult('Unknown AEM WebMCP tool: ' + name);
             }
 
+            var fallbackDef = FALLBACK_TOOLS.find(function (t) { return t.name === name; });
+            if (fallbackDef) {
+                var fallbackCheck = validateToolInput(automator, fallbackDef.inputSchema, params);
+                if (!fallbackCheck.valid) {
+                    return errorResult(fallbackCheck.error || 'Invalid tool arguments');
+                }
+            }
+
             try {
-                var params = input && typeof input === 'object' ? input : {};
                 var value;
                 if (name === 'navigate') value = api[name](params.url);
                 else if (name === 'addToCart') value = api[name](params.productSelector, params.quantity);
@@ -158,8 +182,8 @@
             }
         },
 
-        invoke: function (name, input) {
-            return bridge.callTool(name, input);
+        invoke: function (name, input, options) {
+            return bridge.callTool(name, input, options);
         }
     };
 

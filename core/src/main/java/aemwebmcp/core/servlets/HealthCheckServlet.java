@@ -24,13 +24,20 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
+/**
+ * Legacy page-selector health endpoint retained for backward compatibility.
+ *
+ * @deprecated Use the tagged Apache Felix Health Check ({@code hc.tags=webmcp})
+ *             via {@code /system/health?tags=webmcp} instead.
+ */
+@Deprecated
 @Component(service = { Servlet.class })
 @SlingServletResourceTypes(
         resourceTypes = "aem-webmcp/components/page",
         methods = "GET",
         extensions = "json",
         selectors = "health")
-@ServiceDescription("AEM WebMCP Health Check Servlet")
+@ServiceDescription("AEM WebMCP Health Check Servlet (Deprecated)")
 public class HealthCheckServlet extends SlingSafeMethodsServlet {
 
     private static final long serialVersionUID = 1L;
@@ -85,9 +92,13 @@ public class HealthCheckServlet extends SlingSafeMethodsServlet {
         checks.put("memory", memoryBean.getHeapMemoryUsage().getUsed() < memoryBean.getHeapMemoryUsage().getMax() * 0.9);
         checks.put("threads", threadBean.getThreadCount() < 500);
         health.put("checks", checks);
+        health.put("deprecated", true);
+        health.put("replacement", "Apache Felix HealthCheck (tag: webmcp)");
         
         resp.setContentType("application/json");
         resp.setCharacterEncoding("UTF-8");
+        resp.setHeader("Cache-Control", "private, no-store");
+        resp.setHeader("Deprecation", "true");
         resp.setStatus(jcrHealthy ? SlingHttpServletResponse.SC_OK : SlingHttpServletResponse.SC_SERVICE_UNAVAILABLE);
         try {
             resp.getWriter().write(MAPPER.writeValueAsString(health));

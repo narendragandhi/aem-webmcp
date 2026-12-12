@@ -1,6 +1,6 @@
 # WebMCP Implementations Across CMS Platforms
 
-> Last updated: July 2026
+> Last updated: November 2026
 >
 > **Disclaimer:** This is a community project. It is not endorsed by, affiliated with, or maintained by Adobe. All comparisons below are based on publicly available code, documentation, and specifications as of the dates noted. Feature claims for other platforms should be verified against their current releases.
 
@@ -21,15 +21,15 @@ This document focuses on **WebMCP** implementations — browser-native, client-s
 - **Repo:** [github.com/narendragandhi/aem-webmcp](https://github.com/narendragandhi/aem-webmcp) (Apache 2.0)
 - **Status:** v2.1.0
 - **Approach:** Clientlib auto-loaded via AEM page component's `customfooterlibs.html`. Detects AEM Core Components via `data-webmcp-*` attributes and registers tools automatically.
-- **Spec alignment:** Tracks W3C CG-DRAFT (July 21, 2026). Uses `document.modelContext.registerTool()` with `AbortSignal` support. `provideContext()` was removed from spec in March 2026; this project adapted accordingly.
+- **Spec alignment:** Tracks the current W3C CG draft (reviewed 2026-11-07, see [COMPATIBILITY.md](COMPATIBILITY.md)). Uses `document.modelContext.registerTool()` with `AbortSignal` support. `provideContext()` was removed from spec in March 2026; this project adapted accordingly. Supports the Chrome 156 `debugging` annotation.
 - **Tool count:** 25+ (page discovery, navigation, forms, search, commerce, layout, accessibility, vision)
 - **Key technical details:**
-  - Consent flow via `requestUserInteraction()` for mutation tools (Shadow DOM UI bar)
+  - Application-level consent bar plus per-submission confirmation dialogs for mutation tools (the obsolete `requestUserInteraction()` API was removed from the draft in March 2026)
   - `getAccessibilityTree` tool exposes WAI-ARIA semantics to agents
   - `getPageScreenshot` returns base64 for vision-enabled agents
   - `_health` observability object tracks registration success/failure
   - Debug panel via `WEBMCP_DEBUG=true`
-  - Tests: 107 unit tests (Jest), no AEM dependency for unit testing
+   - Tests: 121 unit tests (Jest), no AEM dependency for unit testing
 - **Limitations:**
   - AEM-specific — requires AEM page component with clientlib embedding
   - No server-side MCP endpoint (browser-only)
@@ -108,14 +108,14 @@ The table below compares features that matter for **adoption decisions** — wha
 | **Tool count** | 25+ | ~15 | 4 | Editor tools | Per-page |
 | **Write/mutate tools** | Yes | Yes | No | Yes | Yes |
 | **Commerce** | `addToCart`, `updateCartQuantity` | WooCommerce (6 tools) | No | No | No |
-| **Consent flow** | Yes (`requestUserInteraction`) | No | No | No | No |
+| **Consent flow** | Yes (application consent + per-submission confirmation) | No | No | No | No |
 | **Accessibility tree** | Yes | No | No | No | No |
 | **Screenshot/vision** | Yes | No | No | No | No |
 | **Debug/observability** | Panel + `_health` stats | No | No | No | No |
 | **Declarative HTML** | `data-webmcp-*` attrs | No | `toolname` attr on `<form>` | No | No |
 | **Content discovery** | `getComponents()` | REST manifest + JS bridge | `page-list-actions` | URI search | No |
 | **Non-browser fallback** | `window.AEMWebMCP` global | REST API (works everywhere) | None | None | None |
-| **Test coverage** | 107 unit tests | Not public | Not public | Internal | N/A |
+| **Test coverage** | 121 unit tests | Not public | Not public | Internal | N/A |
 
 ## Server-Side MCP (for reference)
 
@@ -134,7 +134,7 @@ Others (Storyblok, Contentstack, Strapi, dotCMS) have varying levels of MCP supp
 **Why browser-native over server-side MCP?**
 - No server infrastructure — tools execute in the user's browser session
 - Inherits user auth state, cookies, and session automatically
-- `requestUserInteraction()` enables browser-mediated consent (no custom auth flow)
+- Application-level consent and confirmation dialogs for mutation tools (no custom auth flow)
 - Same-origin security model — no CORS, no API keys in client code
 - Limitation: requires a browser tab to be open (no headless/background agent support)
 
@@ -159,12 +159,16 @@ Others (Storyblok, Contentstack, Strapi, dotCMS) have varying levels of MCP supp
 | March 2026 | Chrome 146 Canary ships `navigator.modelContext` behind flag |
 | April 2026 | Elementor merges WebMCP support |
 | May 19, 2026 | Chrome 149 origin trial announced (Google I/O) |
+| Chrome 153 | Tool unregistration without cancelling in-flight executions |
+| Chrome 155 | JSON-string tool input deprecated; object input is the contract |
+| Chrome 156 | `debugging` tool annotation added |
+| October 16, 2026 | Chrome imperative-API docs last updated; still an origin trial |
 | H2 2026 (expected) | Chrome/Edge stable rollout |
 
 ## References
 
-- [W3C WebMCP Spec](https://webmachinelearning.github.io/webmcp/) (CG-DRAFT, July 21, 2026)
-- [Chrome WebMCP Docs](https://developer.chrome.com/docs/ai/webmcp) (May 18, 2026)
+- [W3C WebMCP Spec](https://webmachinelearning.github.io/webmcp/) (current CG draft)
+- [Chrome WebMCP Docs](https://developer.chrome.com/docs/ai/webmcp) (origin trial; imperative-API docs updated October 16, 2026)
 - [WebMCP Explainer](https://github.com/webmachinelearning/webmcp)
 - [WordPress WebMCP Bridge](https://wordpress.org/plugins/webmcp-bridge/) (v1.6)
 - [TYPO3 brosua/webmcp](https://packagist.org/packages/brosua/webmcp) (v14.3+)

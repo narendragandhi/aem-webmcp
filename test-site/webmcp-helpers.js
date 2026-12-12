@@ -8,7 +8,6 @@
  * Version: 2.1.0
  */
 
-/* global window, document, CSS */
 (function (document, window) {
     'use strict';
 
@@ -52,7 +51,7 @@
     A.extractFormFields = function (el) {
         var fields = [];
         el.querySelectorAll('input, select, textarea').forEach(function (input) {
-            if (input.name && input.type !== 'hidden') {
+            if (input.name && !input.matches('[type="hidden"],[type="password"],[type="file"]') && !A.isExcluded(input)) {
                 fields.push({ name: input.name, type: input.type || input.tagName.toLowerCase(), required: input.required });
             }
         });
@@ -75,6 +74,7 @@
         A.debug && console.log('[WebMCP] Found ' + allElements.length + ' elements with data-webmcp-action attribute');
 
         allElements.forEach(function (el) {
+            if (A.isExcluded(el)) return;
             if (category && el.dataset.webmcpCategory !== category) return;
             var data = {
                 action: el.dataset.webmcpAction,
@@ -106,94 +106,104 @@
         if (!el) return { success: false, error: 'Element not found' };
 
         switch (action) {
-            case 'click': case 'submit':
-                var clickable = el.querySelector('button, a, [role="button"]') || el;
-                clickable.click();
-                return { success: true, element: A.getSelector(clickable) };
+        case 'click': case 'submit':
+            var clickable = el.querySelector('button, a, [role="button"]') || el;
+            clickable.click();
+            return { success: true, element: A.getSelector(clickable) };
 
-            case 'expand': case 'collapse':
-                var expandable = el.querySelector('[aria-expanded], [data-toggle], .accordion__header, .cmp-accordion__header, [data-cmp-accordion-heading]');
-                if (expandable) {
-                    expandable.click();
-                    return { success: true, expanded: expandable.getAttribute('aria-expanded') === 'true' };
-                }
-                return { success: false, error: 'No expandable element found' };
+        case 'expand': case 'collapse':
+            var expandable = el.querySelector('[aria-expanded], [data-toggle], .accordion__header, .cmp-accordion__header, [data-cmp-accordion-heading]');
+            if (expandable) {
+                expandable.click();
+                return { success: true, expanded: expandable.getAttribute('aria-expanded') === 'true' };
+            }
+            return { success: false, error: 'No expandable element found' };
 
-            case 'select-tab':
-                var tabIndex = (options && options.index) || 0;
-                var tab = el.querySelectorAll('[role="tab"], .cmp-tabs__tab').item(tabIndex);
-                if (tab) { tab.click(); return { success: true, tabIndex: tabIndex }; }
-                return { success: false, error: 'Tab not found at index ' + tabIndex };
+        case 'select-tab':
+            var tabIndex = (options && options.index) || 0;
+            var tab = el.querySelectorAll('[role="tab"], .cmp-tabs__tab').item(tabIndex);
+            if (tab) { tab.click(); return { success: true, tabIndex: tabIndex }; }
+            return { success: false, error: 'Tab not found at index ' + tabIndex };
 
-            case 'next': case 'next-slide':
-                var nextBtn = el.querySelector('[data-cmp-valuename="next"], .carousel__control--next, .slick-next, [aria-label="next"]');
-                if (nextBtn) { nextBtn.click(); return { success: true }; }
-                return { success: false, error: 'Next button not found' };
+        case 'next': case 'next-slide':
+            var nextBtn = el.querySelector('[data-cmp-valuename="next"], .carousel__control--next, .slick-next, [aria-label="next"]');
+            if (nextBtn) { nextBtn.click(); return { success: true }; }
+            return { success: false, error: 'Next button not found' };
 
-            case 'prev': case 'previous':
-                var prevBtn = el.querySelector('[data-cmp-valuename="prev"], .carousel__control--prev, .slick-prev, [aria-label="previous"]');
-                if (prevBtn) { prevBtn.click(); return { success: true }; }
-                return { success: false, error: 'Previous button not found' };
+        case 'prev': case 'previous':
+            var prevBtn = el.querySelector('[data-cmp-valuename="prev"], .carousel__control--prev, .slick-prev, [aria-label="previous"]');
+            if (prevBtn) { prevBtn.click(); return { success: true }; }
+            return { success: false, error: 'Previous button not found' };
 
-            case 'go-to-slide':
-                var slideIndex = (options && options.index) || 0;
-                var slide = el.querySelectorAll('.carousel__item, .slick-slide').item(slideIndex);
-                if (slide) { slide.click(); return { success: true, slideIndex: slideIndex }; }
-                return { success: false, error: 'Slide not found at index ' + slideIndex };
+        case 'go-to-slide':
+            var slideIndex = (options && options.index) || 0;
+            var slide = el.querySelectorAll('.carousel__item, .slick-slide').item(slideIndex);
+            if (slide) { slide.click(); return { success: true, slideIndex: slideIndex }; }
+            return { success: false, error: 'Slide not found at index ' + slideIndex };
 
-            case 'select-option':
-                var optionValue = options && options.value;
-                var option = el.querySelector('option[value="' + optionValue + '"], input[value="' + optionValue + '"], radio[value="' + optionValue + '"]');
-                if (option) { option.click(); return { success: true, value: optionValue }; }
-                return { success: false, error: 'Option not found: ' + optionValue };
+        case 'select-option':
+            var optionValue = options && options.value;
+            var option = el.querySelector('option[value="' + optionValue + '"], input[value="' + optionValue + '"], radio[value="' + optionValue + '"]');
+            if (option) { option.click(); return { success: true, value: optionValue }; }
+            return { success: false, error: 'Option not found: ' + optionValue };
 
-            case 'download':
-                var downloadLink = el.querySelector('a[href*=".pdf"], a[download], [data-download-url]');
-                if (downloadLink) { downloadLink.click(); return { success: true }; }
-                return { success: false, error: 'Download link not found' };
+        case 'download':
+            var downloadLink = el.querySelector('a[href*=".pdf"], a[download], [data-download-url]');
+            if (downloadLink) { downloadLink.click(); return { success: true }; }
+            return { success: false, error: 'Download link not found' };
 
-            case 'navigate':
-                var navLink = el.querySelector('a');
-                if (navLink) { window.location.href = navLink.href; return { success: true, url: navLink.href }; }
-                return { success: false, error: 'Navigation link not found' };
+        case 'navigate':
+            var navLink = el.querySelector('a');
+            if (navLink) { window.location.href = navLink.href; return { success: true, url: navLink.href }; }
+            return { success: false, error: 'Navigation link not found' };
 
-            case 'scroll-into-view':
-                el.scrollIntoView({ behavior: 'smooth' });
-                return { success: true };
+        case 'scroll-into-view':
+            el.scrollIntoView({ behavior: 'smooth' });
+            return { success: true };
 
-            case 'focus':
-                el.focus();
-                return { success: true };
+        case 'focus':
+            el.focus();
+            return { success: true };
 
-            default: return { success: false, error: 'Unknown action: ' + action };
+        default: return { success: false, error: 'Unknown action: ' + action };
         }
     };
 
     // ==================== FORM HELPERS ====================
 
-    A.fillFormField = function (selector, value) {
-        return new Promise(function (resolve) {
-            var input = document.querySelector(selector);
-            if (!input) {
-                resolve({ success: false, error: 'Input not found: ' + selector });
-                return;
-            }
-            input.classList.add('webmcp-ai-active');
-            input.value = value;
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            input.dispatchEvent(new Event('change', { bubbles: true }));
-            setTimeout(function () {
-                input.classList.remove('webmcp-ai-active');
-                resolve({ success: true });
-            }, 400);
-        });
+    A.isExcluded = function (element) {
+        return !!element.closest('[data-webmcp-disabled="true"]');
     };
 
-    A.submitForm = function (selector) {
+    A.fillFormField = async function (selector, value, options) {
+        A.throwIfAborted(options && options.signal);
+        if (typeof selector !== 'string' || typeof value !== 'string') return { success: false, error: 'selector and value must be strings' };
+        var input = document.querySelector(selector);
+        if (!input || !input.matches('input,select,textarea') || A.isExcluded(input) || input.disabled || input.readOnly) {
+            return { success: false, error: 'Editable input not found: ' + selector };
+        }
+        if (input.matches('[type="password"],[type="hidden"],[type="file"]')) return { success: false, error: 'This field is not exposed to tools' };
+        if (input.matches('[type="checkbox"],[type="radio"]')) input.checked = value === 'true';
+        else input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        return { success: true, valid: input.checkValidity() };
+    };
+
+    A.submitForm = async function (selector, options) {
+        var signal = options && options.signal;
+        A.throwIfAborted(signal);
         var form = document.querySelector(selector);
-        if (!form) return { success: false, error: 'Form not found' };
-        form.submit();
-        return { success: true };
+        if (!form || form.tagName !== 'FORM' || A.isExcluded(form)) return { success: false, error: 'Form not found' };
+        if (typeof form.webmcpSubmit === 'function') return form.webmcpSubmit(signal);
+        if (!form.reportValidity()) return { success: false, error: 'Form validation failed' };
+        if (!await A.confirmAction('Submit ' + (form.getAttribute('aria-label') || form.name || 'this form') + '? Review the visible fields before continuing.', signal)) {
+            return { success: false, error: 'Submission canceled' };
+        }
+        A.throwIfAborted(signal);
+        if (!form.isConnected || A.isExcluded(form) || !form.reportValidity()) return { success: false, error: 'Form changed before submission' };
+        form.requestSubmit();
+        return { status: 'submitted', message: 'Submission dispatched. Check the form response for delivery status.' };
     };
 
     A.getFormFields = function (selector) {
@@ -210,7 +220,7 @@
         if (searchInput) {
             searchInput.value = query;
             var form = searchInput.closest('form');
-            if (form) { form.submit(); return { success: true }; }
+            if (form && !A.isExcluded(form)) { form.requestSubmit(); return { status: 'submitted' }; }
         }
         window.location.href = '/search?q=' + encodeURIComponent(query);
         return { success: true };
@@ -240,7 +250,11 @@
         var product = document.querySelector(selector);
         if (!product) return { success: false, error: 'Product not found' };
         var addButton = product.querySelector('button') || product.querySelector('[data-add-to-cart], .add-to-cart, [aria-label*="cart"], [title*="Cart"]');
-        if (addButton) { addButton.click(); return { success: true }; }
+        if (addButton) {
+            var amount = Math.max(1, Number(quantity) || 1);
+            for (var i = 0; i < amount; i++) addButton.click();
+            return { success: true, quantity: amount };
+        }
         return { success: false, error: 'Add to cart button not found' };
     };
 
@@ -386,6 +400,7 @@
     };
 
     A.enhanceComponent = function (el) {
+        if (A.isExcluded(el)) return false;
         var resourceType = el.dataset.resourceType || el.dataset.cqResourcePath || A.getResourceTypeFromClass(el);
         if (!resourceType) return false;
 
@@ -428,12 +443,14 @@
         Object.keys(patterns).forEach(function (pattern) {
             var action = patterns[pattern];
             document.querySelectorAll('.' + pattern + ':not([data-webmcp-action])').forEach(function (el) {
+                if (A.isExcluded(el)) return;
                 el.setAttribute('data-webmcp-action', action);
                 el.setAttribute('data-webmcp-category', action === 'shopping-cart' ? 'commerce' : (action === 'form' ? 'form' : pattern));
             });
         });
 
         document.querySelectorAll('form:not([data-webmcp-action])').forEach(function (el) {
+            if (A.isExcluded(el)) return;
             el.setAttribute('data-webmcp-action', 'form');
             el.setAttribute('data-webmcp-category', 'form');
         });

@@ -1,12 +1,21 @@
 package aemwebmcp.core.servlets;
 
+import aemwebmcp.core.config.WebMCPConfiguration;
+import aemwebmcp.core.services.WebMCPSettings;
+import org.apache.sling.api.SlingHttpServletRequest;
+import org.apache.sling.api.SlingHttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import javax.servlet.http.HttpSession;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class CommerceCartServletTest {
 
@@ -126,5 +135,73 @@ class CommerceCartServletTest {
         }
         
         assertEquals(10, cart.getItems().size());
+    }
+
+    @Test
+    void doGetDoesNotLeakLegacyCsrfTokenAndLabelsDemo() throws Exception {
+        CommerceCartServlet servlet = new CommerceCartServlet();
+        SlingHttpServletRequest req = mock(SlingHttpServletRequest.class);
+        SlingHttpServletResponse resp = mock(SlingHttpServletResponse.class);
+        HttpSession session = mock(HttpSession.class);
+        when(session.getId()).thenReturn("cart-session-get");
+        when(req.getSession(true)).thenReturn(session);
+        when(req.getRemoteAddr()).thenReturn("127.0.0.10");
+        StringWriter writer = new StringWriter();
+        when(resp.getWriter()).thenReturn(new PrintWriter(writer));
+
+        servlet.doGet(req, resp);
+
+        String json = writer.toString();
+        assertTrue(json.contains("\"demo\":true"));
+        assertFalse(json.contains("csrfToken"));
+    }
+
+    @Test
+    void doPostUsesServerSideDemoCatalogPriceWhenKnown() throws Exception {
+        CommerceCartServlet servlet = new CommerceCartServlet();
+        SlingHttpServletRequest req = mock(SlingHttpServletRequest.class);
+        SlingHttpServletResponse resp = mock(SlingHttpServletResponse.class);
+        HttpSession session = mock(HttpSession.class);
+        when(session.getId()).thenReturn("cart-session-post");
+        when(req.getSession(true)).thenReturn(session);
+        when(req.getRemoteAddr()).thenReturn("127.0.0.11");
+        when(req.getParameter("action")).thenReturn("add");
+        when(req.getParameter("productId")).thenReturn("PROD-001");
+        when(req.getParameter("productName")).thenReturn("Premium Wireless Headphones");
+        when(req.getParameter("price")).thenReturn("0.01"); // Client tampering attempt
+        when(req.getParameter("quantity")).thenReturn("2");
+        StringWriter writer = new StringWriter();
+        when(resp.getWriter()).thenReturn(new PrintWriter(writer));
+
+        servlet.doPost(req, resp);
+
+        String json = writer.toString();
+        assertTrue(json.contains("\"demo\":true"));
+        assertTrue(json.contains("\"subtotal\":599.98"), "Expected catalog price 299.99 * 2, got: " + json);
+    }
+
+    @Test
+    void doPostFailsClosedWhenMockDisabled() throws Exception {
+        CommerceCartServlet servlet = new CommerceCartServlet();
+        WebMCPSettings settings = new WebMCPSettings();
+        WebMCPConfiguration cfg = mock(WebMCPConfiguration.class);
+        when(cfg.webmcp_enabled()).thenReturn(true);
+        when(cfg.commerce_enabled()).thenReturn(true);
+        when(cfg.commerce_mockData()).thenReturn(false);
+        when(cfg.commerce_persistToJCR()).thenReturn(false);
+        settings.configure(cfg);
+        Field f = CommerceCartServlet.class.getDeclaredField("settings");
+        f.setAccessible(true);
+        f.set(servlet, settings);
+
+        SlingHttpServletRequest req = mock(SlingHttpServletRequest.class);
+        SlingHttpServletResponse resp = mock(SlingHttpServletResponse.class);
+        StringWriter writer = new StringWriter();
+        when(resp.getWriter()).thenReturn(new PrintWriter(writer));
+
+        servlet.doPost(req, resp);
+
+        verify(resp).setStatus(503);
+        assertTrue(writer.toString().contains("Demo cart disabled"));
     }
 }

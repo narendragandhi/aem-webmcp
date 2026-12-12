@@ -10,7 +10,8 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4178',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    launchOptions: { args: ['--enable-blink-features=WebMCP,WebMCPTesting'] },
+    // Chrome 158 also needs the WebMCP base::Feature before it exposes declarative (form) tools.
+    launchOptions: { args: ['--enable-blink-features=WebMCP,WebMCPTesting', '--enable-features=WebMCP'] },
     ...(process.env.WEBMCP_BROWSER_CHANNEL ? { channel: process.env.WEBMCP_BROWSER_CHANNEL } : {}),
   },
   projects: [{ name: 'reference-chromium', use: { browserName: 'chromium' } }],

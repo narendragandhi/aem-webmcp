@@ -5,6 +5,12 @@
 (function (document, window) {
     'use strict';
 
+    function throwIfAborted(signal) {
+        if (signal && signal.aborted) {
+            throw signal.reason || new DOMException('Operation canceled', 'AbortError');
+        }
+    }
+
     const AuthorAgent = {
         isAuthorMode: false,
 
@@ -26,16 +32,19 @@
                 window.AEMWebMCPAutomator.registerTool({
                     name: 'optimizePage',
                     description: 'Scan the page for authoring optimizations (SEO, Alt text, hierarchy)',
-                    parameters: {}
-                }, () => this.runOptimizationScan());
+                    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+                    annotations: { readOnlyHint: true }
+                }, (_input, options) => this.runOptimizationScan(options));
             }
         },
 
         /**
          * Scan page for author-specific optimizations
          */
-        async runOptimizationScan() {
-            if (!window.AEMWebMCP) return;
+        async runOptimizationScan(options = {}) {
+            const signal = options && options.signal;
+            throwIfAborted(signal);
+            if (!window.AEMWebMCP) return [];
 
             window.AEMWebMCP.speakText({ text: 'Starting authoring optimization scan...' });
             
@@ -44,14 +53,17 @@
             try {
                 // 1. Check for missing Image Alt text (AI suggested)
                 const images = await window.AEMWebMCP.getComponents('media');
+                throwIfAborted(signal);
                 if (Array.isArray(images)) {
                     for (const imgComp of images) {
+                        throwIfAborted(signal);
                         if (!imgComp.selector) continue;
                         try {
                             const img = document.querySelector(imgComp.selector)?.querySelector('img');
                             if (img && !img.alt) {
                                 if (window.AEMWebMCP.ImageTagger) {
-                                    const tags = await window.AEMWebMCP.ImageTagger.tag(img.src);
+                                    const tags = await window.AEMWebMCP.ImageTagger.tag(img.src, { signal });
+                                    throwIfAborted(signal);
                                     const suggestion = tags.tags?.slice(0, 3).map(t => t.name).join(', ');
                                     results.push({
                                         type: 'Image Optimization',
@@ -66,11 +78,14 @@
                                     });
                                 }
                             }
-                        } catch (e) { /* skip */ }
+                        } catch (e) {
+                            if (e && e.name === 'AbortError') throw e;
+                        }
                     }
                 }
 
                 // 2. SEO Check: Missing Meta Description or Page Title issues
+                throwIfAborted(signal);
                 const pageInfo = await window.AEMWebMCP.getPageInfo();
                 if (pageInfo && pageInfo.title && pageInfo.title.length < 10) {
                     results.push({
@@ -94,10 +109,12 @@
                     }
                 });
             } catch (e) {
+                if (e && e.name === 'AbortError') throw e;
                 console.warn('[AuthorAgent] scan failed:', e.message);
             }
 
             this.displayResults(results);
+            return results;
         },
 
         displayResults(results) {

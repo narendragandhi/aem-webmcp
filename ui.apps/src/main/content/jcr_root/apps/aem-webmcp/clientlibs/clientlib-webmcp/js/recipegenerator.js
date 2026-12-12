@@ -264,7 +264,7 @@
         }
 
         /**
-         * Register tools using W3C WebMCP CG-DRAFT (21 July 2026) API.
+         * Register tools using the WebMCP imperative API (see docs/COMPATIBILITY.md).
          * Uses registerTool() per tool with AbortSignal support.
          * Falls back to direct navigator.modelContext.registerTool().
          */

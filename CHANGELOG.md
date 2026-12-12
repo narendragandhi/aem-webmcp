@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Support the Chrome 156 `debugging` tool annotation: defaults to `false`, caller-provided values are preserved. Documented in the compatibility matrix and landscape comparison.
+- Live AEM author verification (2026-11-18): clientlib, health, tools, search, chat, form and cart endpoints exercised over HTTP on localhost:4502; evidence and limits recorded in the compatibility matrix.
+
+### Fixed
+- Replace stale consent and spec-date references in the CMS landscape comparison (`requestUserInteraction()` claims superseded by application consent; draft dates aligned with the compatibility matrix); refresh spec timeline with Chrome 153/155/156 milestones.
+- Native reference tests on Chrome 158: launch with `--enable-features=WebMCP` too, which Chrome 158 requires before `getTools()` lists declarative form tools (10/10 passing on 158.0.8127.37).
+- Resync drifted `test-site/` scripts with the clientlib sources via `sync-test-site.sh`.
+
 ### Fixed
 - Bind demo chat history to the HTTP session and authenticated user instead of caller-supplied IDs; bound incoming messages, remove message/session logging, and label simulated responses.
 - Execute JavaScript, browser reference and native Chrome checks in CI; enforce lint/JSDoc failures and require browser jobs before release.

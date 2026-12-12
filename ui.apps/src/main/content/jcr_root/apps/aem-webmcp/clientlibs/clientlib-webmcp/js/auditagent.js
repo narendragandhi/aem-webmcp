@@ -5,24 +5,38 @@
 (function (document, window) {
     'use strict';
 
+    function throwIfAborted(signal) {
+        if (signal && signal.aborted) {
+            if (window.speechSynthesis && typeof window.speechSynthesis.cancel === 'function') {
+                window.speechSynthesis.cancel();
+            }
+            throw signal.reason || new DOMException('Operation canceled', 'AbortError');
+        }
+    }
+
     const AuditAgent = {
         issues: [],
 
         /**
          * 1. Scan: Get all components relevant to accessibility
          */
-        async scanPage() {
-            if (!window.AEMWebMCP) return;
+        async scanPage(options = {}) {
+            const signal = options && options.signal;
+            throwIfAborted(signal);
+            if (!window.AEMWebMCP) return [];
             
             this.issues = [];
             
             try {
                 const images = await window.AEMWebMCP.getComponents('media');
+                throwIfAborted(signal);
                 if (Array.isArray(images)) {
                     for (const imgComp of images) {
+                        throwIfAborted(signal);
                         if (!imgComp.selector) continue;
                         try {
                             const info = await window.AEMWebMCP.getElementInfo({ selector: imgComp.selector });
+                            throwIfAborted(signal);
                             if (info && info.success) {
                                 const img = document.querySelector(imgComp.selector)?.querySelector('img');
                                 if (img && !img.alt) {
@@ -31,15 +45,19 @@
                                     this.reportIssue('Image alt text is too short', imgComp.selector);
                                 }
                             }
-                        } catch (e) { /* skip */ }
+                        } catch (e) {
+                            if (e && e.name === 'AbortError') throw e;
+                        }
                     }
                 }
 
                 const headings = await window.AEMWebMCP.getComponents('content');
+                throwIfAborted(signal);
                 let lastLevel = 0;
                 
                 if (Array.isArray(headings)) {
                     for (const hComp of headings) {
+                        throwIfAborted(signal);
                         if (!hComp.selector) continue;
                         try {
                             const el = document.querySelector(hComp.selector);
@@ -56,10 +74,13 @@
                     }
                 }
             } catch (e) {
+                if (e && e.name === 'AbortError') throw e;
                 console.warn('[AuditAgent] scanPage failed:', e.message);
             }
             
+            throwIfAborted(signal);
             this.summarize();
+            return this.issues;
         },
 
         reportIssue(msg, selector) {

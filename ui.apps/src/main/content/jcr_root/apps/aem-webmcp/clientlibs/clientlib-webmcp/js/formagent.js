@@ -5,6 +5,12 @@
 (function (document, window) {
     'use strict';
 
+    function throwIfAborted(signal) {
+        if (signal && signal.aborted) {
+            throw signal.reason || new DOMException('Operation canceled', 'AbortError');
+        }
+    }
+
     const FormAgent = {
         activeForm: null,
         requiredFields: [],
@@ -15,11 +21,13 @@
         /**
          * 1. Discovery: Find the first or best form on the page
          */
-        async discoverForm() {
+        async discoverForm(options = {}) {
+            throwIfAborted(options && options.signal);
             if (!window.AEMWebMCP) return null;
             
             try {
                 const components = await window.AEMWebMCP.getComponents();
+                throwIfAborted(options && options.signal);
                 if (!Array.isArray(components)) return null;
                 
                 let formComp = components.find(c => c.selector && c.selector.includes('#contact-form'));
@@ -34,6 +42,7 @@
                     return this.activeForm;
                 }
             } catch (e) {
+                if (e && e.name === 'AbortError') throw e;
                 console.warn('[FormAgent] discoverForm failed:', e.message);
             }
             return null;
@@ -42,11 +51,13 @@
         /**
          * 2. Analysis: Get the fields and build the "interview" plan
          */
-        async analyzeFields() {
+        async analyzeFields(options = {}) {
+            throwIfAborted(options && options.signal);
             if (!this.activeForm) return [];
             
             try {
                 const result = await window.AEMWebMCP.getFormFields({ selector: this.activeForm.selector });
+                throwIfAborted(options && options.signal);
                 if (result && result.success && Array.isArray(result.fields)) {
                     this.allFields = result.fields;
                     this.requiredFields = result.fields.filter(f => f.required);
@@ -54,6 +65,7 @@
                     return this.allFields;
                 }
             } catch (e) {
+                if (e && e.name === 'AbortError') throw e;
                 console.warn('[FormAgent] analyzeFields failed:', e.message);
             }
             return [];
@@ -62,7 +74,9 @@
         /**
          * 3. Dialogue: Map user natural language to form fields
          */
-        async processInput(text) {
+        async processInput(text, options = {}) {
+            const signal = options && options.signal;
+            throwIfAborted(signal);
             console.log('[FormAgent] Processing input:', text);
             if (window.AEMLLMAgent && window.AEMLLMAgent.session) {
                 try {
@@ -74,28 +88,48 @@
                         }, {})
                     };
 
-                    const intent = await window.AEMLLMAgent.parseIntent(text, schema);
+                    const intent = await window.AEMLLMAgent.parseIntent(text, schema, { signal });
+                    throwIfAborted(signal);
                     if (intent) {
                         console.log('[FormAgent] LLM Intent parsed:', intent);
                         for (const [name, value] of Object.entries(intent)) {
+                            throwIfAborted(signal);
                             if (value && value !== 'unknown') {
-                                await this.fillField(name, value);
+                                await this.fillField(name, value, { signal });
                                 // Design: Small staggered delay between fields
-                                await new Promise(r => setTimeout(r, 200));
+                                await new Promise((resolve, reject) => {
+                                    if (signal && signal.aborted) {
+                                        reject(signal.reason || new DOMException('Operation canceled', 'AbortError'));
+                                        return;
+                                    }
+                                    let timer;
+                                    const onAbort = () => {
+                                        clearTimeout(timer);
+                                        reject(signal.reason || new DOMException('Operation canceled', 'AbortError'));
+                                    };
+                                    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+                                    timer = setTimeout(() => {
+                                        if (signal) signal.removeEventListener('abort', onAbort);
+                                        resolve();
+                                    }, 200);
+                                });
                             }
                         }
                         return;
                     }
                 } catch (e) {
+                    if (e && e.name === 'AbortError') throw e;
                     console.warn('[FormAgent] LLM processing failed, using fallback', e);
                 }
             }
 
             console.log('[FormAgent] Using pattern-matching fallback for input');
-            await this.fallbackProcessInput(text);
+            await this.fallbackProcessInput(text, { signal });
         },
 
-        async fallbackProcessInput(text) {
+        async fallbackProcessInput(text, options = {}) {
+            const signal = options && options.signal;
+            throwIfAborted(signal);
             // Original pattern matcher logic...
             const patterns = {
                 email: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/,
@@ -104,13 +138,14 @@
             };
 
             for (const field of this.allFields) {
+                throwIfAborted(signal);
                 if (patterns[field.name] && text.match(patterns[field.name])) {
                     const val = text.match(patterns[field.name])[0];
-                    await this.fillField(field.name, val);
+                    await this.fillField(field.name, val, { signal });
                 } else if (text.toLowerCase().includes(field.name.toLowerCase())) {
                     const parts = text.split(/is|is:|:|was/i);
                     if (parts.length > 1) {
-                        await this.fillField(field.name, parts[1].trim());
+                        await this.fillField(field.name, parts[1].trim(), { signal });
                     }
                 }
             }
@@ -119,7 +154,8 @@
         /**
          * 4. Action: Fill the actual DOM via WebMCP
          */
-        async fillField(name, value) {
+        async fillField(name, value, options = {}) {
+            throwIfAborted(options && options.signal);
             console.log(`[FormAgent] Attempting to fill field: "${name}" with value: "${value}"`);
             
             // Debug: Log all inputs in the form
@@ -144,7 +180,8 @@
                 const result = await window.AEMWebMCP.fillForm({
                     selector: selector,
                     value: value
-                });
+                }, options);
+                throwIfAborted(options && options.signal);
                 console.log(`[FormAgent] AEMWebMCP.fillForm result for "${name}":`, JSON.stringify(result));
             } else {
                 console.error(`[FormAgent] Could not find any element for name="${name}" with selector "${selector}"`);

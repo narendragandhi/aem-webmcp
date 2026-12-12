@@ -90,8 +90,10 @@
     };
 
     A.findComponent = function (type, index) {
+        if (typeof type !== 'string' || !type) return null;
         index = index || 0;
-        var components = document.querySelectorAll('[data-webmcp-action="' + type + '"]');
+        var escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(type) : type.replace(/"/g, '\\"');
+        var components = document.querySelectorAll('[data-webmcp-action="' + escaped + '"]');
         return components[index] ? A.getSelector(components[index]) : null;
     };
 
@@ -143,7 +145,9 @@
 
         case 'select-option':
             var optionValue = options && options.value;
-            var option = el.querySelector('option[value="' + optionValue + '"], input[value="' + optionValue + '"], radio[value="' + optionValue + '"]');
+            if (typeof optionValue !== 'string') return { success: false, error: 'Option value must be a string' };
+            var escapedOpt = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(optionValue) : optionValue.replace(/"/g, '\\"');
+            var option = el.querySelector('option[value="' + escapedOpt + '"], input[value="' + escapedOpt + '"], input[type="radio"][value="' + escapedOpt + '"]');
             if (option) { option.click(); return { success: true, value: optionValue }; }
             return { success: false, error: 'Option not found: ' + optionValue };
 
@@ -251,7 +255,7 @@
         if (!product) return { success: false, error: 'Product not found' };
         var addButton = product.querySelector('button') || product.querySelector('[data-add-to-cart], .add-to-cart, [aria-label*="cart"], [title*="Cart"]');
         if (addButton) {
-            var amount = Math.max(1, Number(quantity) || 1);
+            var amount = Math.min(99, Math.max(1, Math.floor(Number(quantity) || 1)));
             for (var i = 0; i < amount; i++) addButton.click();
             return { success: true, quantity: amount };
         }
@@ -298,20 +302,34 @@
         };
     };
 
-    A.waitForElement = function (selector, timeout) {
-        return new Promise(function (resolve) {
+    A.waitForElement = function (selector, timeout, options) {
+        var signal = options && options.signal;
+        if (typeof A.throwIfAborted === 'function') A.throwIfAborted(signal);
+        return new Promise(function (resolve, reject) {
             var startTime = Date.now();
+            var timerId = null;
+            function onAbort() {
+                if (timerId !== null) clearTimeout(timerId);
+                reject((signal && signal.reason) || new DOMException('Operation canceled', 'AbortError'));
+            }
+            if (signal) signal.addEventListener('abort', onAbort, { once: true });
             var check = function () {
+                if (signal && signal.aborted) {
+                    onAbort();
+                    return;
+                }
                 var el = document.querySelector(selector);
                 if (el) {
+                    if (signal) signal.removeEventListener('abort', onAbort);
                     resolve({ success: true, element: A.getSelector(el) });
                     return;
                 }
                 if (Date.now() - startTime > timeout) {
+                    if (signal) signal.removeEventListener('abort', onAbort);
                     resolve({ success: false, error: 'Timeout waiting for element' });
                     return;
                 }
-                setTimeout(check, 100);
+                timerId = setTimeout(check, 100);
             };
             check();
         });

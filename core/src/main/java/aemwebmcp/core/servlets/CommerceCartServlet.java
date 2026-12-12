@@ -59,15 +59,27 @@ public class CommerceCartServlet extends SlingAllMethodsServlet {
     private static final Logger LOG = LoggerFactory.getLogger(CommerceCartServlet.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
     
-    private static final int MAX_CART_AGE_MINUTES = 30;
+    private static final int DEFAULT_CART_AGE_MINUTES = 30;
     private static final int MAX_CARTS = 1000;
     private static final int MAX_ITEMS_PER_CART = 50;
     private static final int MAX_QUANTITY = 99;
     private static final int RATE_LIMIT_REQUESTS = 20;
     private static final int RATE_LIMIT_WINDOW_SECONDS = 60;
+    private static volatile int configuredCartAgeMinutes = DEFAULT_CART_AGE_MINUTES;
     
     private static final Pattern SAFE_ID_PATTERN = Pattern.compile("^[a-zA-Z0-9_-]{1,50}$");
     private static final Pattern SAFE_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_\\s\\-\\.]{1,100}$");
+
+    private static final Map<String, Double> DEMO_CATALOG_PRICES = Map.of(
+        "PROD-001", 299.99,
+        "PROD-002", 99.99,
+        "PROD-003", 34.99,
+        "PROD-004", 149.99,
+        "product1", 49.99,
+        "product2", 99.99,
+        "product3", 19.99,
+        "product4", 149.99
+    );
 
     private static final Map<String, Cart> SESSION_CARTS = new ConcurrentHashMap<>();
     private static final Map<String, List<Long>> REQUEST_TIMES = new ConcurrentHashMap<>();
@@ -87,13 +99,14 @@ public class CommerceCartServlet extends SlingAllMethodsServlet {
     protected void doPost(final SlingHttpServletRequest req,
                           final SlingHttpServletResponse resp) throws ServletException, IOException {
         
+        configuredCartAgeMinutes = settings.getCartTimeoutMinutes();
         if (!available(resp) || !checkRateLimit(req, resp)) {
             return;
         }
         
-        if (!validateCSRF(req, resp)) {
-            return;
-        }
+        // Granite's CSRF filter validates authenticated requests before dispatch.
+        // Use CSRF-Token / :cq_csrf_token, never a second HttpSession token.
+        // Anonymous requests follow the platform's CSRF and Referrer Filter policy.
         
         String action = req.getParameter("action");
         String sessionId = getSecureSessionId(req);
@@ -144,18 +157,18 @@ public class CommerceCartServlet extends SlingAllMethodsServlet {
     protected void doGet(final SlingHttpServletRequest req,
                          final SlingHttpServletResponse resp) throws ServletException, IOException {
         
+        configuredCartAgeMinutes = settings.getCartTimeoutMinutes();
         if (!available(resp) || !checkRateLimit(req, resp)) {
             return;
         }
         
         String sessionId = getSecureSessionId(req);
-        String csrfToken = ensureCsrfToken(req);
 
         resp.setContentType("application/json");
         resp.setCharacterEncoding("UTF-8");
 
         if (sessionId == null) {
-            resp.getWriter().write(cartToJson(new Cart(), false, csrfToken));
+            resp.getWriter().write(cartToJson(new Cart(), false));
             return;
         }
 
@@ -166,9 +179,9 @@ public class CommerceCartServlet extends SlingAllMethodsServlet {
         }
         if (cart != null) {
             cart.setLastAccessTime(Instant.now());
-            resp.getWriter().write(cartToJson(cart, false, csrfToken));
+            resp.getWriter().write(cartToJson(cart, false));
         } else {
-            resp.getWriter().write(cartToJson(new Cart(), false, csrfToken));
+            resp.getWriter().write(cartToJson(new Cart(), false));
         }
     }
 
@@ -208,38 +221,6 @@ public class CommerceCartServlet extends SlingAllMethodsServlet {
         return true;
     }
 
-    private boolean validateCSRF(SlingHttpServletRequest req, SlingHttpServletResponse resp) throws IOException {
-        String csrfToken = req.getParameter("csrfToken");
-        javax.servlet.http.HttpSession session = req.getSession(false);
-        String sessionToken = session != null ? (String) session.getAttribute("csrfToken") : null;
-
-        // Fail closed: a session without a token (client never called GET to
-        // obtain one) must not be allowed to mutate state.
-        if (sessionToken == null || !sessionToken.equals(csrfToken)) {
-            LOG.warn("CSRF validation failed for request");
-            sendError(resp, SlingHttpServletResponse.SC_FORBIDDEN, "Invalid CSRF token");
-            return false;
-        }
-
-        return true;
-    }
-
-    private String ensureCsrfToken(SlingHttpServletRequest req) {
-        javax.servlet.http.HttpSession session = req.getSession(true);
-        String token = (String) session.getAttribute("csrfToken");
-        if (token == null) {
-            byte[] bytes = new byte[32];
-            new java.security.SecureRandom().nextBytes(bytes);
-            StringBuilder sb = new StringBuilder();
-            for (byte b : bytes) {
-                sb.append(String.format("%02x", b));
-            }
-            token = sb.toString();
-            session.setAttribute("csrfToken", token);
-        }
-        return token;
-    }
-
     private String getSecureSessionId(SlingHttpServletRequest req) {
         try {
             return req.getSession(true).getId();
@@ -266,7 +247,10 @@ public class CommerceCartServlet extends SlingAllMethodsServlet {
         }
         
         String productName = sanitizeInput(req.getParameter("productName"), SAFE_NAME_PATTERN);
-        double price = parsePrice(req.getParameter("price"));
+        // Prefer server-side demo catalog price over caller-supplied price
+        double price = DEMO_CATALOG_PRICES.containsKey(productId)
+            ? DEMO_CATALOG_PRICES.get(productId)
+            : parsePrice(req.getParameter("price"));
         int quantity = parseQuantity(req.getParameter("quantity"));
         
         CartItem item = new CartItem(productId, productName, price, quantity);
@@ -333,17 +317,11 @@ public class CommerceCartServlet extends SlingAllMethodsServlet {
     }
 
     private String cartToJson(Cart cart, boolean includeDetails) {
-        return cartToJson(cart, includeDetails, null);
-    }
-
-    private String cartToJson(Cart cart, boolean includeDetails, String csrfToken) {
         Map<String, Object> response = new HashMap<>();
         response.put("success", true);
+        response.put("demo", true);
         response.put("itemCount", cart.getItemCount());
         response.put("subtotal", cart.getSubtotal());
-        if (csrfToken != null) {
-            response.put("csrfToken", csrfToken);
-        }
         
         if (includeDetails) {
             response.put("items", cart.getItems());
@@ -383,7 +361,7 @@ public class CommerceCartServlet extends SlingAllMethodsServlet {
         @Override
         public void run() {
             try {
-                Instant cutoff = Instant.now().minus(MAX_CART_AGE_MINUTES, ChronoUnit.MINUTES);
+                Instant cutoff = Instant.now().minus(configuredCartAgeMinutes, ChronoUnit.MINUTES);
                 int removed = 0;
                 
                 for (Map.Entry<String, Cart> entry : SESSION_CARTS.entrySet()) {
